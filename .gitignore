@@ -1,0 +1,26 @@
+
+# Environment secrets
+/backend/.env
+/backend/.env.*
+!/backend/.env.example
+
+/frontend/.env
+/frontend/.env.*
+!/frontend/.env.example
+
+# Release reports and audit environment
+/.release/
+/.audit-venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Virtual environments
+/backend/.venv/
+
+# Frontend generated files
+/frontend/node_modules/
+/frontend/dist/

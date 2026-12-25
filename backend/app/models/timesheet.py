@@ -32,6 +32,8 @@ class Timesheet(TimestampMixin, Base):
         ),
         Index("ix_timesheets_approver_status_week", "approver_id", "status", "week_start"),
         Index("ix_timesheets_status_week", "status", "week_start"),
+        Index("ix_timesheets_week_status", "week_start", "status"),
+        Index("ix_timesheets_approver_week_status", "approver_id", "week_start", "status"),
         MYSQL_OPTIONS,
     )
 
