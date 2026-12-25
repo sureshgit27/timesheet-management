@@ -1,9 +1,10 @@
-"""Phase 1 health endpoint plus a database readiness probe."""
+"""Versioned API: preserve Phase 1/2 probes and mount Phase 3 routers."""
 from fastapi import APIRouter, Response, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
+from app.api.v1.endpoints import approvals, auth, clients, projects, timesheets, users
 from app.db.session import engine
 
 api_router = APIRouter()
@@ -36,3 +37,7 @@ def readiness_check(response: Response) -> dict[str, str]:
         return {"status": "not ready", "database": "unavailable"}
 
     return {"status": "ready", "database": "connected"}
+
+
+for module in (auth, users, clients, projects, timesheets, approvals):
+    api_router.include_router(module.router)
