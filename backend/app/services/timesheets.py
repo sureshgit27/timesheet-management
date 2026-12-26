@@ -15,6 +15,7 @@ from app.schemas.timesheet import (
     ApprovalEventOut, EntriesReplace, EntryOut, TimesheetOut, TimesheetSummary,
 )
 from app.services.common import audit, page_query, require_active_role
+from app.services.notifications import record_workflow_notification
 
 EDITABLE = (TimesheetStatus.DRAFT, TimesheetStatus.REJECTED)
 
@@ -239,7 +240,9 @@ def submit_sheet(db: Session, actor: User, sheet_id: int) -> TimesheetOut:
     sheet.approver_id = manager.id
     sheet.submitted_at = utc_now()
     sheet.reviewed_at = None
-    db.add(ApprovalEvent(timesheet_id=sheet.id, actor_id=actor.id, action=ApprovalAction.SUBMITTED))
+    event = ApprovalEvent(timesheet_id=sheet.id, actor_id=actor.id, action=ApprovalAction.SUBMITTED)
+    db.add(event)
+    record_workflow_notification(db, event, manager.id)
     audit(db, actor.id, "timesheet.submitted", "timesheet", sheet.id)
     db.commit()
     return detail(get_sheet(db, actor, sheet_id), actor)
@@ -262,9 +265,9 @@ def decide_sheet(
     sheet.reviewed_at = utc_now()
     if sheet.submitted_at is None or sheet.reviewed_at < sheet.submitted_at:
         raise HTTPException(409, "Invalid submission timestamp")
-    db.add(ApprovalEvent(
-        timesheet_id=sheet.id, actor_id=actor.id, action=action, comment=comment,
-    ))
+    event = ApprovalEvent(timesheet_id=sheet.id, actor_id=actor.id, action=action, comment=comment)
+    db.add(event)
+    record_workflow_notification(db, event, sheet.employee_id)
     audit(db, actor.id, f"timesheet.{action.value}", "timesheet", sheet.id)
     db.commit()
     return detail(get_sheet(db, actor, sheet_id), actor)

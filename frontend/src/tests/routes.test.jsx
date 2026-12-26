@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -6,6 +6,13 @@ import App from '../App'
 import { AuthContext } from '../context/authContext'
 import { listResource } from '../services/resources'
 import { safeReturnPath, mondayOfWeek } from '../utils/format'
+import useRegistrationPolicy from '../hooks/useRegistrationPolicy'
+
+vi.mock('../hooks/useRegistrationPolicy', () => ({
+  default: vi.fn(() => ({ status: 'ready', enabled: true })),
+}))
+
+afterEach(() => { useRegistrationPolicy.mockReturnValue({ status: 'ready', enabled: true }) })
 
 vi.mock('../services/resources', () => ({
   listResource: vi.fn(async () => ({ items: [], total: 0, page: 1, page_size: 20 })),
@@ -110,6 +117,26 @@ describe('protected routes and role navigation', () => {
     await userEvent.type(screen.getByLabelText('Confirm password', { exact: true }), 'different-password')
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Passwords do not match')
+    expect(auth.register).not.toHaveBeenCalled()
+  })
+  it('hides public signup when the server disables it', async () => {
+    useRegistrationPolicy.mockReturnValue({ status: 'ready', enabled: false })
+    view('/login')
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument()
+    expect(screen.getByText('Contact your administrator to obtain an account.')).toBeInTheDocument()
+  })
+  it('blocks direct registration URLs when disabled', async () => {
+    useRegistrationPolicy.mockReturnValue({ status: 'ready', enabled: false })
+    const auth = view('/register')
+    expect(await screen.findByRole('heading', { name: 'Registration unavailable' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Full name')).not.toBeInTheDocument()
+    expect(auth.register).not.toHaveBeenCalled()
+  })
+  it('fails closed when registration policy is unavailable', async () => {
+    useRegistrationPolicy.mockReturnValue({ status: 'unavailable', enabled: false })
+    const auth = view('/register')
+    expect(await screen.findByRole('heading', { name: 'Registration unavailable' })).toBeInTheDocument()
     expect(auth.register).not.toHaveBeenCalled()
   })
   it('rejects external return locations', () => {

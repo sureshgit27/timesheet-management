@@ -1,0 +1,12 @@
+{
+    admin off
+}
+import /etc/caddy/Caddyfile.common
+
+{$PUBLIC_DOMAIN} {
+    header Strict-Transport-Security "max-age=31536000"
+    import timesheet_app
+}
+http://127.0.0.1:8081 {
+    respond /healthz "ok" 200
+}

@@ -1,0 +1,24 @@
+# Requires Docker Compose v2.24.4+ for !override.
+name: timesheet-production
+services:
+  migrate:
+    environment:
+      APP_ENV: production
+  api:
+    environment:
+      APP_ENV: production
+    env_file:
+      - path: ./.env.docker.production.mail
+        required: false
+  worker:
+    environment:
+      APP_ENV: production
+    env_file:
+      - path: ./.env.docker.production.mail
+        required: false
+  web:
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.production", "--adapter", "caddyfile"]

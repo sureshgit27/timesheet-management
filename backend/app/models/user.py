@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Boolean, ForeignKey, Index, String, text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, ID_TYPE, MYSQL_OPTIONS, TimestampMixin
@@ -18,6 +18,7 @@ class User(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(ID_TYPE, primary_key=True)
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
+    auth_version: Mapped[int] = mapped_column(BigInteger(), default=0, server_default=text("0"), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[UserRole] = mapped_column(
         enum_column(UserRole, "user_role"),

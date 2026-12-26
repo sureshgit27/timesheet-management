@@ -9,10 +9,16 @@ import ProjectDetailPage from './pages/ProjectDetailPage'
 import TimesheetDetailPage from './pages/TimesheetDetailPage'
 import AccessPage from './pages/AccessPage'
 import ReportsPage from './pages/ReportsPage'
+import AccountPage from './pages/AccountPage'
+import NotificationsPage from './pages/NotificationsPage'
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
+import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 
 export default function App() {
   return <Routes>
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
+    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route element={<PublicOnlyRoute />}>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
@@ -33,6 +39,8 @@ export default function App() {
         <Route element={<RoleRoute roles={['manager']} />}>
           <Route path="/approvals" element={<ResourceListPage key="approvals" kind="approvals" />} />
         </Route>
+        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/account" element={<AccountPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/forbidden" element={<AccessPage forbidden />} />
         <Route path="*" element={<AccessPage />} />

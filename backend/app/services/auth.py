@@ -36,8 +36,8 @@ def register(db: Session, payload: RegisterRequest) -> User:
 
 
 def _new_session(db: Session, user: User, family_id: str, csrf: str) -> tuple[TokenResponse, str]:
-    access, _ = create_token(user.id, "access")
-    refresh, expires_at = create_token(user.id, "refresh", family_id=family_id, csrf_token=csrf)
+    access, _ = create_token(user.id, "access", auth_version=user.auth_version)
+    refresh, expires_at = create_token(user.id, "refresh", family_id=family_id, csrf_token=csrf, auth_version=user.auth_version)
     db.add(RefreshToken(
         user_id=user.id, token_hash=token_digest(refresh), family_id=family_id,
         expires_at=expires_at,
@@ -51,13 +51,14 @@ def _new_session(db: Session, user: User, family_id: str, csrf: str) -> tuple[To
 
 def login(db: Session, payload: LoginRequest) -> tuple[TokenResponse, str]:
     user = db.scalar(select(User).where(User.email == payload.email))
+    verified_hash = user.password_hash if user else _DUMMY_HASH
     verified = verify_password(
-        payload.password.get_secret_value(), user.password_hash if user else _DUMMY_HASH,
+        payload.password.get_secret_value(), verified_hash,
     )
     if not verified or user is None or not user.is_active:
         raise unauthorized("Invalid email or password")
     current = lock_user(db, user.id)
-    if current is None or not current.is_active:
+    if current is None or not current.is_active or current.password_hash != verified_hash or current.email != payload.email:
         raise unauthorized("Invalid email or password")
     response, raw = _new_session(db, current, str(uuid4()), secrets.token_urlsafe(32))
     db.commit()
@@ -85,7 +86,7 @@ def revoke_family(db: Session, user_id: int, family_id: str) -> None:
 def refresh(db: Session, raw: str, csrf: str) -> tuple[TokenResponse, str]:
     claims = read_refresh_claims(raw, csrf)
     user = lock_user(db, int(claims["sub"]))
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.auth_version != claims["ver"]:
         raise unauthorized()
     record = db.scalar(select(RefreshToken).where(
         RefreshToken.token_hash == token_digest(raw),
@@ -112,6 +113,6 @@ def logout(db: Session, raw: str, csrf: str) -> None:
     claims = read_refresh_claims(raw, csrf)
     user_id = int(claims["sub"])
     user = lock_user(db, user_id)
-    if user:
+    if user and user.auth_version == claims["ver"]:
         revoke_family(db, user_id, claims["family_id"])
         db.commit()

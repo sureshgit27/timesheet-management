@@ -1,10 +1,11 @@
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password, utc_now
-from app.models import Project, ProjectStatus, RefreshToken, Timesheet, TimesheetStatus, User, UserRole
+from app.core.security import hash_password
+from app.models import Project, ProjectStatus, Timesheet, TimesheetStatus, User, UserRole
 from app.schemas.user import AdminUserCreate, UserUpdate
+from app.services.account_security import revoke_all_sessions
 from app.services.common import audit, lock_user, page_query, require_active_role
 
 
@@ -81,9 +82,10 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
             raise HTTPException(409, "Administrator deactivation requires an administrative recovery procedure")
         if target.role == UserRole.MANAGER:
             _ensure_manager_can_deactivate(db, target)
-        db.execute(update(RefreshToken).where(
-            RefreshToken.user_id == target.id, RefreshToken.revoked_at.is_(None),
-        ).values(revoked_at=utc_now()))
+    if (target.is_active and data.get("is_active") is False) or (
+        "email" in data and data["email"] != target.email
+    ):
+        revoke_all_sessions(db, target)
 
     for name, value in data.items():
         setattr(target, name, value)

@@ -1,0 +1,12 @@
+{
+    admin off
+    auto_https off
+}
+import /etc/caddy/Caddyfile.common
+
+:80 {
+    import timesheet_app
+}
+http://127.0.0.1:8081 {
+    respond /healthz "ok" 200
+}

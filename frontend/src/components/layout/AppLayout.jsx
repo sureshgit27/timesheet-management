@@ -3,14 +3,16 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
 import Brand from '../common/Brand'
 import useAuth from '../../hooks/useAuth'
+import useNotificationCount from '../../hooks/useNotificationCount'
 import { roleLabel } from '../../utils/format'
 import { navigationForRole } from './navigation'
 
-function Navigation({ role, close }) {
+function Navigation({ role, close, unread }) {
   return <nav aria-label="Main navigation" className="navigation">
     {navigationForRole(role).map(({ to, label, icon: Icon }) =>
       <NavLink to={to} key={to} onClick={close} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
         <Icon size={19} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span>
+        {to === '/notifications' && unread > 0 && <span className="nav-notification-count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
       </NavLink>)}
   </nav>
 }
@@ -25,6 +27,7 @@ function Identity({ user }) {
 
 export default function AppLayout() {
   const { user, logout } = useAuth()
+  const { count, refresh } = useNotificationCount(user.id)
   const [menuOpen, setMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -37,7 +40,7 @@ export default function AppLayout() {
     <a className="skip-link" href="#main-content">Skip to main content</a>
     <aside className="sidebar">
       <Brand compact />
-      <Navigation role={user.role} />
+      <Navigation role={user.role} unread={count} />
       <div className="sidebar-footer">
         <Identity user={user} />
         <button type="button" className="button signout-button" disabled={busy} onClick={signOut}><LogOut size={18} /> Sign out</button>
@@ -52,12 +55,12 @@ export default function AppLayout() {
         </button>
       </header>
       {menuOpen && <div id="mobile-nav" className="mobile-nav">
-        <Navigation role={user.role} close={() => setMenuOpen(false)} />
+        <Navigation role={user.role} unread={count} close={() => setMenuOpen(false)} />
         <Identity user={user} />
         <button type="button" className="button secondary" disabled={busy} onClick={signOut}><LogOut size={16} /> Sign out</button>
       </div>}
       <header className="desktop-header"><span className="muted">Workspace</span><span className="role-pill">{roleLabel(user.role)}</span></header>
-      <main className="content" id="main-content" tabIndex={-1}><Outlet /></main>
+      <main className="content" id="main-content" tabIndex={-1}><Outlet context={{ notificationCount: count, refreshNotifications: refresh }} /></main>
     </div>
   </div>
 }

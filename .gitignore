@@ -24,3 +24,8 @@ __pycache__/
 # Frontend generated files
 /frontend/node_modules/
 /frontend/dist/
+
+# Docker private credentials
+/.env.docker
+/.env.docker.production
+/.env.docker.production.mail

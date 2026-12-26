@@ -28,7 +28,7 @@ def get_current_user(
     except JWTError:
         raise unauthorized() from None
     user = db.get(User, int(claims["sub"]))
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.auth_version != claims["ver"]:
         raise unauthorized()
     return user
 

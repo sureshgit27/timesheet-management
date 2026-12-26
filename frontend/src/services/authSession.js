@@ -168,6 +168,19 @@ export function createSessionManager({
     clear('anonymous', 'Sign in again to continue.')
   }
 
+  function accountChanged() {
+    setBlocked(true)
+    clear('anonymous')
+    broadcast('logout')
+  }
+
+  function updateUser(user) {
+    if (state.status !== 'authenticated' || state.user.id !== user?.id ||
+        state.user.role !== user.role || typeof user.full_name !== 'string' ||
+        state.user.email !== user.email) return
+    publish({ ...state, user })
+  }
+
   function expireIfCurrent(requestEpoch) {
     if (epoch === requestEpoch) clear('anonymous', 'Your session expired. Please sign in again.')
   }
@@ -180,6 +193,6 @@ export function createSessionManager({
 
   return {
     subscribe, getSnapshot, restore, login, register, logout, refresh,
-    abandonSession, expireIfCurrent, externalChange,
+    abandonSession, accountChanged, updateUser, expireIfCurrent, externalChange,
   }
 }
