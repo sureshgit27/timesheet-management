@@ -1,6 +1,7 @@
 FROM python:3.12-slim-bookworm AS dependencies
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
+RUN /opt/venv/bin/python -m pip install --no-cache-dir --upgrade "pip==26.3.1"
 WORKDIR /build
 COPY requirements.txt .
 RUN /opt/venv/bin/python -m pip install --no-cache-dir -r requirements.txt "PyMySQL[rsa]" "bcrypt<5" \

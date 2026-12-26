@@ -17,7 +17,8 @@ from alembic.migration import MigrationContext
 import io
 from sqlalchemy.dialects import mysql
 from alembic.operations import Operations
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import InvalidTokenError as JWTError
 from fastapi import HTTPException
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import create_engine, delete, inspect, select, text
@@ -247,7 +248,7 @@ def test_protected_account_endpoints(system, path, payload):
 
 def test_legacy_signed_token_defaults_to_version_zero():
     raw, _ = create_token(1, "access")
-    claims = jwt.get_unverified_claims(raw)
+    claims = jwt.decode(raw, options={"verify_signature": False})
     claims.pop("ver")
     sign = lambda c: jwt.encode(c, settings.JWT_SECRET_KEY.get_secret_value(), algorithm=settings.JWT_ALGORITHM)
     assert decode_token(sign(claims), "access")["ver"] == 0

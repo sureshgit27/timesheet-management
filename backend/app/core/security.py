@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from uuid import uuid4
 
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import InvalidTokenError as JWTError
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -65,14 +66,17 @@ def create_token(
 def decode_token(raw: str, expected_kind: str) -> dict:
     if not raw or len(raw) > 4096:
         raise JWTError("Invalid token")
-    claims = jwt.decode(
-        raw, settings.JWT_SECRET_KEY.get_secret_value(),
-        algorithms=[settings.JWT_ALGORITHM], issuer=ISSUER, audience=AUDIENCE,
-        options={
-            "require_exp": True, "require_iat": True, "require_sub": True,
-            "require_jti": True, "require_iss": True, "require_aud": True,
-        },
-    )
+    try:
+        claims = jwt.decode(
+            raw, settings.JWT_SECRET_KEY.get_secret_value(),
+            algorithms=[settings.JWT_ALGORITHM], issuer=ISSUER, audience=AUDIENCE,
+            options={"require": ["exp", "iat", "sub", "jti", "iss", "aud"]},
+        )
+    except (TypeError, ValueError, OverflowError) as exc:
+        # Malformed signed claims must not cause an HTTP 500.
+        raise JWTError("Invalid token claims") from exc
+    if type(claims["exp"]) is not int or type(claims["iat"]) is not int:
+        raise JWTError("Invalid token timestamps")
     if claims.get("type") != expected_kind:
         raise JWTError("Wrong token type")
     try:

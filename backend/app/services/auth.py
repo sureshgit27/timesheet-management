@@ -2,7 +2,7 @@ import secrets
 from uuid import uuid4
 
 from fastapi import HTTPException
-from jose import JWTError
+from jwt.exceptions import InvalidTokenError as JWTError
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 

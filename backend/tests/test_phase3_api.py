@@ -489,20 +489,20 @@ def test_project_date_range_prevents_outside_entry(system):
 
 
 def test_forged_signature_rejected(system):
-    from jose import jwt
+    import jwt
 
     token = system[2]["employee"]["Authorization"].split(" ", 1)[1]
-    claims = jwt.get_unverified_claims(token)
+    claims = jwt.decode(token, options={"verify_signature": False})
     forged = jwt.encode(claims, "uninvolved-test-signing-key", algorithm="HS256")
     r = system[0].get(f"{API}/auth/me", headers={"Authorization": f"Bearer {forged}"})
     assert_status(r, 401)
 
 
 def test_expired_access_token_rejected(system):
-    from jose import jwt
+    import jwt
 
     token = system[2]["employee"]["Authorization"].split(" ", 1)[1]
-    claims = jwt.get_unverified_claims(token)
+    claims = jwt.decode(token, options={"verify_signature": False})
     claims["iat"] = 1
     claims["exp"] = 2
     expired = jwt.encode(claims, settings.JWT_SECRET_KEY.get_secret_value(),

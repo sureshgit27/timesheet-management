@@ -86,6 +86,7 @@ jobs:
       - name: Install backend and test dependencies
         run: |
           python -m venv "$RUNNER_TEMP/backend-venv"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip install --upgrade "pip==26.3.1"
           "$RUNNER_TEMP/backend-venv/bin/python" -m pip install -r backend/requirements.txt "PyMySQL[rsa]" "bcrypt<5" "pytest>=8,<10" "httpx>=0.27,<1"
           "$RUNNER_TEMP/backend-venv/bin/python" -m pip check
       - name: SQLite and unit regression tests
@@ -94,6 +95,7 @@ jobs:
       - name: Audit installed Python packages
         run: |
           python -m venv "$RUNNER_TEMP/audit-venv"
+          "$RUNNER_TEMP/audit-venv/bin/python" -m pip install --upgrade "pip==26.3.1"
           "$RUNNER_TEMP/audit-venv/bin/python" -m pip install "pip-audit>=2.9,<3"
           site_path=$("$RUNNER_TEMP/backend-venv/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
           "$RUNNER_TEMP/audit-venv/bin/python" -m pip_audit --strict --path "$site_path"
@@ -154,6 +156,7 @@ jobs:
       - name: Install backend and test dependencies
         run: |
           python -m venv "$RUNNER_TEMP/backend-venv"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip install --upgrade "pip==26.3.1"
           "$RUNNER_TEMP/backend-venv/bin/python" -m pip install -r backend/requirements.txt "PyMySQL[rsa]" "bcrypt<5" "pytest>=8,<10" "httpx>=0.27,<1"
           "$RUNNER_TEMP/backend-venv/bin/python" -m pip check
       - name: Run migrations and validate head
