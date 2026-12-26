@@ -64,7 +64,7 @@ jobs:
       DB_NAME: timesheet_db
       DB_USER: timesheet_app
       DB_PASSWORD: ci-only-fake-db-password-77
-      JWT_SECRET_KEY: ci-only-test-key-77-not-a-deployment-secret-a5b8e4f2d9
+      JWT_SECRET_KEY: "ci-only-test-key-77-not-for-production-0123456789abcdef0123456789abcdef0123456789abcdef"
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: "15"
       REFRESH_TOKEN_EXPIRE_DAYS: "7"
@@ -134,7 +134,7 @@ jobs:
       DB_NAME: timesheet_db
       DB_USER: timesheet_app
       DB_PASSWORD: ci-only-fake-db-password-77
-      JWT_SECRET_KEY: ci-only-test-key-77-not-a-deployment-secret-a5b8e4f2d9
+      JWT_SECRET_KEY: "ci-only-test-key-77-not-for-production-0123456789abcdef0123456789abcdef0123456789abcdef"
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: "15"
       REFRESH_TOKEN_EXPIRE_DAYS: "7"
