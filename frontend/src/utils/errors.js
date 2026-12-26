@@ -1,5 +1,11 @@
 export function errorMessage(error, fallback = 'Something went wrong. Please try again.') {
   const status = error?.response?.status
+  if (status === 429) {
+    const retry = Number(error.response.headers?.['retry-after'])
+    return Number.isInteger(retry) && retry > 0 && retry <= 86400
+      ? `Too many authentication requests. Try again in ${retry} seconds.`
+      : 'Too many authentication requests. Try again later.'
+  }
   const detail = error?.response?.data?.detail
   if (typeof detail === 'string' && detail) return detail
   if (Array.isArray(detail)) {

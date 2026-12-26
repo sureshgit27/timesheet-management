@@ -4,10 +4,12 @@ import { ArrowRight } from 'lucide-react'
 import AuthLayout from './AuthLayout'
 import PasswordField from '../../components/common/PasswordField'
 import useAuth from '../../hooks/useAuth'
+import useRegistrationPolicy from '../../hooks/useRegistrationPolicy'
 import { errorMessage } from '../../utils/errors'
 
 export default function RegisterPage() {
   const { register } = useAuth()
+  const registration = useRegistrationPolicy()
   const navigate = useNavigate()
   const location = useLocation()
   const [name, setName] = useState('')
@@ -19,7 +21,7 @@ export default function RegisterPage() {
 
   async function onSubmit(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || !registration.enabled) return
     setError(null)
     if (password !== confirm) return setError('Passwords do not match.')
     if ([...password].length < 12 || new TextEncoder().encode(password).length > 72) {
@@ -34,6 +36,12 @@ export default function RegisterPage() {
       setError(errorMessage(err, 'Unable to create account. Please try again.'))
     } finally { setPassword(''); setConfirm(''); setBusy(false) }
   }
+
+  if (!registration.enabled) return <AuthLayout>
+    <header className="auth-heading"><h1>{registration.status === 'loading' ? 'Checking registration' : 'Registration unavailable'}</h1>
+      <p className="muted">{registration.status === 'loading' ? 'Checking account creation policy…' : 'Contact your administrator to obtain an account.'}</p></header>
+    <p className="auth-alternate"><Link to="/login" state={{ from: location.state?.from }}>Return to sign in</Link></p>
+  </AuthLayout>
 
   return <AuthLayout>
     <header className="auth-heading"><h1>Create an account</h1><p className="muted">Register as an employee. Your administrator assigns your manager and projects.</p></header>

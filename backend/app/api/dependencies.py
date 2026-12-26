@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
+from jwt.exceptions import InvalidTokenError as JWTError
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_token
@@ -28,7 +28,7 @@ def get_current_user(
     except JWTError:
         raise unauthorized() from None
     user = db.get(User, int(claims["sub"]))
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.auth_version != claims["ver"]:
         raise unauthorized()
     return user
 

@@ -1,0 +1,293 @@
+name: Timesheet CI
+
+"on":
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      package_images:
+        type: boolean
+        default: false
+      release_version:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: timesheet-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+
+jobs:
+  repository:
+    name: Repository and deployment tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Check tracked files and prerequisite configuration
+        run: python deployment/ci/check_repository.py
+      - name: Install test-only YAML parser
+        run: python -m pip install "PyYAML>=6,<7"
+      - name: Deployment and release verification tests
+        run: |
+          python -m unittest discover -s deployment/tests -v
+          python -m unittest discover -s scripts -p test_verify_release.py -v
+      - name: Validate Linux orchestration scripts
+        run: |
+          bash -n deployment/ci/smoke.sh
+          sh -n deployment/mysql/10-runtime-user.sh
+
+  backend:
+    name: Backend regression and Python dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: repository
+    env:
+      APP_ENV: testing
+      DEBUG: "false"
+      DB_HOST: "127.0.0.1"
+      DB_PORT: "3306"
+      DB_NAME: timesheet_db
+      DB_USER: timesheet_app
+      DB_PASSWORD: ci-only-fake-db-password-77
+      JWT_SECRET_KEY: "ci-only-test-key-77-not-for-production-0123456789abcdef0123456789abcdef0123456789abcdef"
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: "15"
+      REFRESH_TOKEN_EXPIRE_DAYS: "7"
+      API_V1_PREFIX: /api/v1
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      RECOVERY_DELIVERY: disabled
+      NOTIFICATION_DELIVERY: disabled
+      RUN_DB_TESTS: "0"
+      RUN_API_DB_TESTS: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend and test dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/backend-venv"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip install --upgrade "pip==26.3.1"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip install -r backend/requirements.txt "PyMySQL[rsa]" "bcrypt<5" "pytest>=8,<10" "httpx>=0.27,<1"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip check
+      - name: SQLite and unit regression tests
+        working-directory: backend
+        run: '"$RUNNER_TEMP/backend-venv/bin/python" -m pytest tests -q --junitxml="$RUNNER_TEMP/backend-tests.xml"'
+      - name: Audit installed Python packages
+        run: |
+          python -m venv "$RUNNER_TEMP/audit-venv"
+          "$RUNNER_TEMP/audit-venv/bin/python" -m pip install --upgrade "pip==26.3.1"
+          "$RUNNER_TEMP/audit-venv/bin/python" -m pip install "pip-audit>=2.9,<3"
+          site_path=$("$RUNNER_TEMP/backend-venv/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+          "$RUNNER_TEMP/audit-venv/bin/python" -m pip_audit --strict --path "$site_path"
+      - name: Upload synthetic test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-report
+          path: ${{ runner.temp }}/backend-tests.xml
+          retention-days: 7
+          if-no-files-found: warn
+
+  mysql:
+    name: MySQL integration and migrations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: repository
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-fake-root-password-77
+          MYSQL_DATABASE: timesheet_db
+          MYSQL_USER: timesheet_app
+          MYSQL_PASSWORD: ci-only-fake-db-password-77
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping --protocol=TCP -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+          --health-start-period 40s
+    env:
+      APP_ENV: testing
+      DEBUG: "false"
+      DB_HOST: "127.0.0.1"
+      DB_NAME: timesheet_db
+      DB_USER: timesheet_app
+      DB_PASSWORD: ci-only-fake-db-password-77
+      JWT_SECRET_KEY: "ci-only-test-key-77-not-for-production-0123456789abcdef0123456789abcdef0123456789abcdef"
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: "15"
+      REFRESH_TOKEN_EXPIRE_DAYS: "7"
+      API_V1_PREFIX: /api/v1
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      RECOVERY_DELIVERY: disabled
+      NOTIFICATION_DELIVERY: disabled
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend and test dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/backend-venv"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip install --upgrade "pip==26.3.1"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip install -r backend/requirements.txt "PyMySQL[rsa]" "bcrypt<5" "pytest>=8,<10" "httpx>=0.27,<1"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip check
+      - name: Run migrations and validate head
+        working-directory: backend
+        env:
+          DB_PORT: ${{ job.services.mysql.ports[3306] }}
+        run: |
+          "$RUNNER_TEMP/backend-venv/bin/python" -m alembic upgrade head
+          "$RUNNER_TEMP/backend-venv/bin/python" ../deployment/ci/check_mysql.py
+      - name: MySQL database tests
+        working-directory: backend
+        env:
+          DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          RUN_DB_TESTS: "1"
+          RUN_API_DB_TESTS: "0"
+        run: '"$RUNNER_TEMP/backend-venv/bin/python" -m pytest tests/test_phase2_database.py -q --junitxml="$RUNNER_TEMP/mysql-db-tests.xml"'
+      - name: MySQL API reporting security recovery and notifications
+        working-directory: backend
+        env:
+          DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          RUN_DB_TESTS: "0"
+          RUN_API_DB_TESTS: "1"
+        run: |
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pytest \
+            tests/test_phase3_api.py tests/test_phase5_reports.py tests/test_phase6_reporting.py \
+            tests/test_phase72_security.py tests/test_phase73_account.py tests/test_phase74_notifications.py \
+            -q --junitxml="$RUNNER_TEMP/mysql-api-tests.xml"
+      - name: Upload synthetic MySQL test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mysql-test-reports
+          path: |
+            ${{ runner.temp }}/mysql-db-tests.xml
+            ${{ runner.temp }}/mysql-api-tests.xml
+          retention-days: 7
+          if-no-files-found: warn
+
+  frontend:
+    name: Frontend lint tests build and audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: repository
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: ESLint
+        run: npm run lint
+      - name: Vitest
+        run: npm test -- --reporter=default --reporter=junit --outputFile="$RUNNER_TEMP/frontend-tests.xml"
+      - name: Production build
+        run: npm run build
+      - name: Audit npm dependencies
+        run: npm audit --include=dev --audit-level=high
+      - name: Upload synthetic frontend test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-test-report
+          path: ${{ runner.temp }}/frontend-tests.xml
+          retention-days: 7
+          if-no-files-found: warn
+
+  containers:
+    name: Docker and backup restore smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    needs: [backend, mysql, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Build and smoke test with generated disposable credentials
+        run: bash deployment/ci/smoke.sh
+      - name: Package exact tested images for manual release only
+        if: ${{ inputs.package_images == true }}
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: python deployment/ci/release_bundle.py create --directory "$RUNNER_TEMP/timesheet-release"
+      - name: Upload release image bundle
+        if: ${{ inputs.package_images == true }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timesheet-images-${{ github.sha }}
+          path: ${{ runner.temp }}/timesheet-release/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+      - name: Show container status on failure
+        if: failure()
+        run: |
+          if [ -f .env.docker ]; then
+            docker compose --env-file .env.docker -p timesheet-lab ps -a || true
+          fi
+      - name: Stop CI containers
+        if: always()
+        run: |
+          if [ -f .env.docker ]; then
+            docker compose --env-file .env.docker -p timesheet-lab down || true
+          fi
+
+  gate:
+    name: CI gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: always()
+    needs: [repository, backend, mysql, frontend, containers]
+    steps:
+      - name: Require every verification job to pass
+        env:
+          REPOSITORY: ${{ needs.repository.result }}
+          BACKEND: ${{ needs.backend.result }}
+          MYSQL: ${{ needs.mysql.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+          CONTAINERS: ${{ needs.containers.result }}
+        run: |
+          for result in "$REPOSITORY" "$BACKEND" "$MYSQL" "$FRONTEND" "$CONTAINERS"; do
+            [ "$result" = success ] || exit 1
+          done
+          echo "All Timesheet CI checks passed."

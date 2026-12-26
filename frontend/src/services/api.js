@@ -5,7 +5,11 @@ import {
   setLocallySignedOut, broadcastSessionChange,
 } from './browserSession'
 
-const baseURL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace(/\/+$/, '')
+// Production is served through a same-origin HTTPS reverse proxy. Do not
+// accidentally embed a developer's localhost API address in a release build.
+const baseURL = import.meta.env.PROD
+  ? '/api/v1'
+  : (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace(/\/+$/, '')
 const commonConfig = {
   baseURL,
   withCredentials: true,

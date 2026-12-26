@@ -1,0 +1,173 @@
+name: timesheet-lab
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-settings: &settings
+  APP_ENV: development
+  DEBUG: "false"
+  DB_HOST: db
+  DB_PORT: "3306"
+  DB_NAME: timesheet_db
+  JWT_SECRET_KEY: ${TS_DOCKER_JWT_SECRET:?Generate a Docker environment first}
+  JWT_ALGORITHM: HS256
+  ACCESS_TOKEN_EXPIRE_MINUTES: "15"
+  REFRESH_TOKEN_EXPIRE_DAYS: "7"
+  API_V1_PREFIX: /api/v1
+  CORS_ORIGINS: "[\"${TS_DOCKER_PUBLIC_ORIGIN:?}\"]"
+  SECURITY_PUBLIC_ORIGIN: ${TS_DOCKER_PUBLIC_ORIGIN:?}
+  SECURITY_PUBLIC_REGISTRATION: "false"
+
+x-runtime-settings: &runtime-settings
+  <<: *settings
+  DB_USER: timesheet_app
+  DB_PASSWORD: ${TS_DOCKER_APP_PASSWORD:?}
+  RECOVERY_DELIVERY: ${TS_DOCKER_RECOVERY_DELIVERY:?}
+  RECOVERY_PUBLIC_ORIGIN: ${TS_DOCKER_PUBLIC_ORIGIN:?}
+  RECOVERY_OUTBOX_DIRECTORY: /var/lib/timesheet/recovery
+  NOTIFICATION_DELIVERY: ${TS_DOCKER_NOTIFICATION_DELIVERY:?}
+  NOTIFICATION_PUBLIC_ORIGIN: ${TS_DOCKER_PUBLIC_ORIGIN:?}
+  NOTIFICATION_OUTBOX_DIRECTORY: /var/lib/timesheet/notifications
+
+x-backend: &backend
+  build:
+    context: ./backend
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+
+services:
+  db:
+    build:
+      context: ./deployment/mysql
+    environment:
+      MYSQL_DATABASE: timesheet_db
+      MYSQL_USER: timesheet_migrate
+      MYSQL_PASSWORD: ${TS_DOCKER_MIGRATE_PASSWORD:?}
+      MYSQL_ROOT_PASSWORD: ${TS_DOCKER_ROOT_PASSWORD:?}
+      MYSQL_ROOT_HOST: localhost
+      TS_APP_DB_PASSWORD: ${TS_DOCKER_APP_PASSWORD:?}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - data
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=TCP --host=127.0.0.1 --user=\"$$MYSQL_USER\" --database=\"$$MYSQL_DATABASE\" --batch --skip-column-names --execute='SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  migrate:
+    <<: *backend
+    environment:
+      <<: *settings
+      DB_USER: timesheet_migrate
+      DB_PASSWORD: ${TS_DOCKER_MIGRATE_PASSWORD:?}
+      RECOVERY_DELIVERY: disabled
+      NOTIFICATION_DELIVERY: disabled
+    command: ["python", "-m", "scripts.docker_checks", "migrate"]
+    networks:
+      - data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    environment: *runtime-settings
+    command: ["sh", "-ec", "python -m scripts.docker_checks runtime && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1,${TS_DOCKER_PROXY_IP:?}"]
+    volumes:
+      - recovery_outbox:/var/lib/timesheet/recovery
+    networks:
+      - data
+      - proxy
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.docker_checks", "health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *backend
+    environment: *runtime-settings
+    command: ["sh", "-ec", "python -m scripts.docker_checks runtime; if [ \"$$NOTIFICATION_DELIVERY\" = disabled ]; then echo 'Notification email delivery disabled'; exit 0; fi; exec python -m scripts.notification_worker --run"]
+    volumes:
+      - notification_outbox:/var/lib/timesheet/notifications
+    networks:
+      - data
+      - worker_egress
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: on-failure
+
+  web:
+    build:
+      context: ./frontend
+    environment:
+      PUBLIC_DOMAIN: ${TS_DOCKER_DOMAIN:?}
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      proxy:
+        ipv4_address: ${TS_DOCKER_PROXY_IP:?}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  data:
+    internal: true
+  proxy:
+    ipam:
+      config:
+        - subnet: ${TS_DOCKER_PROXY_SUBNET:?}
+  worker_egress: {}
+
+volumes:
+  mysql_data: {}
+  recovery_outbox: {}
+  notification_outbox: {}
+  caddy_data: {}
+  caddy_config: {}

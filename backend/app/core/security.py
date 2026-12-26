@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from uuid import uuid4
 
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import InvalidTokenError as JWTError
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -38,7 +39,7 @@ def token_digest(token: str) -> str:
 
 def create_token(
     user_id: int, kind: str, *, family_id: str | None = None,
-    csrf_token: str | None = None,
+    csrf_token: str | None = None, auth_version: int = 0,
 ) -> tuple[str, datetime]:
     now = datetime.now(timezone.utc).replace(microsecond=0)
     if kind == "access":
@@ -50,7 +51,7 @@ def create_token(
     expires = now + duration
     claims = {
         "sub": str(user_id), "type": kind, "jti": str(uuid4()),
-        "iss": ISSUER, "aud": AUDIENCE,
+        "iss": ISSUER, "aud": AUDIENCE, "ver": auth_version,
         "iat": int(now.timestamp()), "exp": int(expires.timestamp()),
     }
     if kind == "refresh":
@@ -65,14 +66,17 @@ def create_token(
 def decode_token(raw: str, expected_kind: str) -> dict:
     if not raw or len(raw) > 4096:
         raise JWTError("Invalid token")
-    claims = jwt.decode(
-        raw, settings.JWT_SECRET_KEY.get_secret_value(),
-        algorithms=[settings.JWT_ALGORITHM], issuer=ISSUER, audience=AUDIENCE,
-        options={
-            "require_exp": True, "require_iat": True, "require_sub": True,
-            "require_jti": True, "require_iss": True, "require_aud": True,
-        },
-    )
+    try:
+        claims = jwt.decode(
+            raw, settings.JWT_SECRET_KEY.get_secret_value(),
+            algorithms=[settings.JWT_ALGORITHM], issuer=ISSUER, audience=AUDIENCE,
+            options={"require": ["exp", "iat", "sub", "jti", "iss", "aud"]},
+        )
+    except (TypeError, ValueError, OverflowError) as exc:
+        # Malformed signed claims must not cause an HTTP 500.
+        raise JWTError("Invalid token claims") from exc
+    if type(claims["exp"]) is not int or type(claims["iat"]) is not int:
+        raise JWTError("Invalid token timestamps")
     if claims.get("type") != expected_kind:
         raise JWTError("Wrong token type")
     try:
@@ -84,4 +88,8 @@ def decode_token(raw: str, expected_kind: str) -> dict:
     if expected_kind == "refresh":
         if not isinstance(claims.get("family_id"), str) or not isinstance(claims.get("csrf"), str):
             raise JWTError("Invalid refresh claims")
+    version = claims.get("ver", 0)  # Previously issued tokens belong to version zero.
+    if type(version) is not int or not 0 <= version <= 9223372036854775807:
+        raise JWTError("Invalid session version")
+    claims["ver"] = version
     return claims

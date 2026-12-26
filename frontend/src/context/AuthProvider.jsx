@@ -18,6 +18,8 @@ export default function AuthProvider({ children, manager = sessionManager }) {
     logout: manager.logout,
     restore: manager.restore,
     abandonSession: manager.abandonSession,
+    accountChanged: manager.accountChanged,
+    updateUser: manager.updateUser,
   }), [state.status, state.user, state.notice, manager])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

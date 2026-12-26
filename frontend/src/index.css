@@ -240,3 +240,27 @@ textarea { font: inherit; resize: vertical; width: 100%; min-height: 64px; paddi
 .weekly-table .hours-input,.grid-project select { border:1px solid #384757; border-radius:7px; background:var(--field); color:var(--fg); }
 .weekly-table .hours-input:focus,.grid-project select:focus { border-color:var(--accent); }
 .weekly-table .hours-input::placeholder { color:#748599; }
+
+/* Phase 7.4 notification inbox */
+.nav-notification-count { margin-left: auto; background: var(--accent); color: var(--primary-text); font-size: .7rem; font-weight: 700; padding: 2px 7px; min-width: 22px; border-radius: 20px; text-align: center; }
+.notification-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--border); }
+.notification-tabs { display: flex; gap: 8px; }
+.notification-list { margin: 0; padding: 0; list-style: none; }
+.notification-row { display: flex; align-items: flex-start; gap: 16px; padding: 20px; border-bottom: 1px solid var(--border); }
+.notification-row:last-child { border-bottom: 0; }
+.notification-unread { background: #1c2d35; border-left: 3px solid var(--accent); padding-left: 17px; }
+.notification-icon { width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center; border-radius: 10px; background: #263a4b; color: #a8c7ef; }
+.notification-approved { background: #1f4038; color: #a2e8c9; }
+.notification-rejected { background: #452e36; color: #ffc4c8; }
+.notification-content { flex: 1; min-width: 0; }
+.notification-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .94rem; }
+.notification-new { background: #2b4d47; color: #a7eed8; font-size: .72rem; font-weight: 650; border-radius: 99px; padding: 4px 8px; }
+.notification-content p { color: var(--muted); margin: 6px 0; font-size: .86rem; }
+.notification-content time { font-size: .76rem; color: var(--muted); }
+.notification-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 720px) {
+  .notification-row { flex-wrap: wrap; gap: 12px; padding: 16px; }
+  .notification-unread { padding-left: 13px; }
+  .notification-content { flex: 1; }
+  .notification-actions { width: 100%; justify-content: flex-start; margin-left: 54px; }
+}

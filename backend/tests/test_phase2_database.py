@@ -184,7 +184,7 @@ def rejected_insert(db, obj):
         )
 def test_metadata_and_mapper_configuration():
     configure_mappers()
-    assert set(Base.metadata.tables) == MODEL_TABLES
+    assert set(Base.metadata.tables) == MODEL_TABLES | {"auth_rate_limits", "password_reset_tokens", "notifications", "notification_email_jobs"}
 
 
 def test_migration_mysql_ddl():
@@ -227,7 +227,7 @@ def test_migration_roundtrip_sqlite():
 
 
 def test_schema_tables(test_engine):
-    assert MODEL_TABLES <= set(inspect(test_engine).get_table_names())
+    assert MODEL_TABLES | {"auth_rate_limits", "password_reset_tokens", "notifications", "notification_email_jobs"} <= set(inspect(test_engine).get_table_names())
 
 
 def test_user_defaults(data):
