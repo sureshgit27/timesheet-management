@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm AS dependencies
+FROM python:3.15-slim-bookworm AS dependencies
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
 RUN /opt/venv/bin/python -m pip install --no-cache-dir --upgrade "pip==26.3.1"
@@ -7,7 +7,7 @@ COPY requirements.txt .
 RUN /opt/venv/bin/python -m pip install --no-cache-dir -r requirements.txt "PyMySQL[rsa]" "bcrypt<5" \
     && /opt/venv/bin/python -m pip check
 
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.15-slim-bookworm AS runtime
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/home/timesheet
 RUN groupadd --gid 10001 timesheet \
